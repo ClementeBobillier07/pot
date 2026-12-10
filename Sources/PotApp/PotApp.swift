@@ -61,11 +61,32 @@ final class PotDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.contentView = NSHostingView(rootView: MainView(model: model))
         window.center()
-        if !model.onboarded { openMain() } else { model.refreshDetection() }
+        if !model.onboarded { openMain() } else {
+            model.refreshDetection()
+            // Opening Pot from Finder, Launchpad, Spotlight or the Dock means the person wants
+            // the window. Only a login-item launch should start quietly as a floating plant.
+            if !launchedAsLoginItem { openMain() }
+        }
         // Development/QA convenience: `swift run Pot --show-window` opens the garden directly.
         if CommandLine.arguments.contains("--show-window") { openMain() }
         if CommandLine.arguments.contains("--show-grid") { model.showGrid = true; openMain() }
         if CommandLine.arguments.contains("--show-settings") { model.showSettings = true; openMain() }
+    }
+
+    /// Read in `applicationWillFinishLaunching`, while the launch Apple event is still current.
+    private var launchedAsLoginItem = false
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAsLoginItem = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    /// Opening Pot again while it is already running (Finder, Spotlight, Launchpad) shows the
+    /// window. Without this an accessory app ignores the request, and with a hidden status item
+    /// the only way in is the floating plant.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openMain()
+        return false
     }
 
     func openMain() {
